@@ -1,264 +1,236 @@
-# FOX R EV Dashboard
+# 🏍️ FOX R EV Dashboard
 
-Digital dashboard untuk motor listrik **Polytron Fox R**, dirancang dengan tampilan modern bergaya OEM dan dapat digunakan sebagai dashboard/speedometer digital pada perangkat Android, tablet.
+Digital dashboard untuk motor listrik **Polytron Fox R**, dirancang dengan tampilan modern bergaya OEM dan dapat digunakan sebagai dashboard/speedometer digital pada perangkat **Android** (smartphone & tablet).
 
-Dashboard ini menggabungkan tampilan informasi kendaraan, data baterai, RPM, temperatur, daya listrik, trip, serta berbagai mode tampilan yang dapat disesuaikan melalui menu Settings.
+Dashboard ini menggabungkan tampilan informasi kendaraan, data baterai, RPM, temperatur, daya listrik, trip, navigasi peta, serta berbagai mode tampilan yang dapat disesuaikan melalui menu Settings.
 
-# Download
-Buka halaman **[Releases](https://github.com/jagoanpilot/Fox-Drive/releases)** pada repositori ini.
+Didukung dua jalur komunikasi ke kendaraan:
+
+* **BLE langsung** ke modul Votol / controller
+* **WiFi + ESP32 bridge** (access point `VOTOL_Wifi` @ `192.168.4.1`)
+
+# ⬇️ Download
+
+Buka halaman **[Releases](https://github.com/jagoanpilot/Fox-Drive/releases)** pada repositori ini dan unduh APK terbaru.
 
 ---
 
-### 🏍️ Main Dashboard
+# 🏍️ Main Dashboard (Page 1)
 
 * Digital speedometer hingga **999 km/h**
 * RPM motor hingga **1400 RPM**
-* Status mode:
-
-  * P
-  * N
-  * C
-  * D
-  * S
-  * R
+* Status mode: **P / N / C / D / S / R**
 * Brake indicator
 * Battery State of Charge (SOC)
-* Battery temperature
-* Motor temperature
-* Controller temperature
-* Voltage
-* Current
-* Power
-* Energy consumption
-* Regenerative braking information
-* Trip distance
-* Odometer
+* Battery / Motor / Controller temperature
+* Voltage, Current, Power
+* Energy consumption & regenerative braking information
+* EST. RANGE (estimasi jarak tempuh)
+* AVAILABLE CAPACITY (kapasitas baterai, Ah)
+* Trip distance & Odometer
 
 ---
 
-## 🔋 Battery Information
+# 🔋 Battery Information (Page 2)
 
-Dashboard dapat menampilkan informasi baterai secara real-time.
+Dashboard menampilkan informasi baterai secara real-time:
 
-Informasi yang dapat ditampilkan antara lain:
-
-* Battery SOC
-* Battery voltage
-* Battery current
-* Battery power
-* Battery capacity
+* Battery SOC, voltage, current, power
+* Battery capacity (sisa & kapasitas penuh)
 * Battery temperature
-* Minimum cell voltage
-* Maximum cell voltage
-* Average cell voltage
-* Cell voltage difference
-* Battery SOH
-* Cycle count
-* Individual cell information
+* Minimum / Maximum / Average cell voltage
+* Cell voltage difference (delta)
+* Battery SOH & cycle count
+* Individu tegangan sel **CELL 01 … CELL 23**
 
-Dashboard dirancang agar kapasitas baterai dapat digunakan oleh beberapa bagian UI, termasuk halaman utama dan informasi baterai.
+> Dashboard dirancang agar data kapasitas baterai dapat dipakai bersama oleh
+> beberapa bagian UI (halaman utama dan informasi baterai), dan dapat
+> disesuaikan untuk battery pack dengan jumlah cell yang berbeda.
 
 ---
 
-## ⚡ Power Monitoring
+# 🔗 JK-BMS Manual Connection (BLE Langsung dari HP) ✨
 
-Dashboard dapat menampilkan penggunaan daya kendaraan secara real-time.
+Dashboard dapat menghubungkan Android **langsung ke JK-BMS** tanpa perantara
+ESP32 — melalui tombol **＋** di halaman BATTERY:
 
-### Power OUT
+* Scan perangkat JK-BMS di sekitar (daftar nama, MAC, RSSI)
+* Connect / disconnect manual + auto-reconnect saat koneksi putus
+* Support protokol **JK02 biner** (request `0x96` / `0x97`, frame 300 byte)
+  dengan fallback ASCII — sama seperti ESP32 bridge
+* Chip status BATTERY INFO berubah ✓ saat data mengalir
+* **Mode tamu**: tanpa modul Votol, JK-BMS menjadi sumber data utama dashboard
+  (kecepatan dari GPS HP)
 
-Menampilkan daya yang digunakan motor/controller ketika kendaraan berjalan.
+## ⚡ Dual-Pack: Kapasitas & Jarak Tempuh Bertambah ✨
 
-### Power IN
+Data JK-BMS langsung **ditambahkan** ke data baterai ori (bukan menggantikan):
 
-Menampilkan daya yang masuk ke baterai ketika:
+* `EST. RANGE` = estimasi baterai ori + estimasi JK-BMS (satu angka gabungan)
+* `AVAILABLE CAPACITY` = `(sisa ori + sisa JK) / (full ori + full JK)`
+* Saat JK-BMS putus, nilai otomatis kembali ke baterai ori saja — tanpa
+  tampilan yang "bergantian" antar sumber
 
-* Charging
-* Regenerative braking
+Halaman BATTERY INFO mendapat section baru **🔌 JK-BMS LANGSUNG** di bawah
+grid sel baterai ori, menampilkan data terpisah dari BMS kedua:
 
-### Standby
+* Pack voltage, arus (A), SOC, sisa Ah, kapasitas penuh (Ah), estimasi jarak versi JK
+* Cycle count, SOH, suhu T1/T2
+* Model + versi hardware/firmware asli BMS
+* Min / max / avg / delta tegangan sel
+* Tegangan hingga **24 sel** individual
 
-Ketika tidak terdapat konsumsi atau pengisian daya yang signifikan, status dapat berubah menjadi:
+---
 
-`STANDBY`
+# 📶 JK-BMS MAC Change (Terverifikasi End-to-End) ✨
 
-### Power
+Mengubah MAC address JK-BMS langsung dari menu Settings:
 
-Ketika kendaraan menggunakan energi:
+* Via **WiFi modul** — `POST /jk_mac` ke ESP32 bridge dengan polling status
+  `queued → testing → saved / failed`
+* Via **BLE command** `JKMAC:` dengan ACK dari modul sebagai verifikasi
+* **Rollback otomatis** ke MAC lama jika percobaan gagal 3×
+* **Antrean offline** di aplikasi bila HP tidak sedang terhubung ke modul
+  (dikirim ulang saat koneksi tersedia)
+* Sinkron balik MAC aktif dari NVS modul setelah WiFi tersambung
 
-`POWER`
+---
 
-### Charging
+# 📡 ESP32 Bridge Integration ✨
 
-Ketika terdapat arus masuk ke baterai:
+Aplikasi dapat koneksi ke access point **`VOTOL_Wifi`** (ESP32, `192.168.4.1`)
+dan mengambil data via HTTP + WebSocket (`/ws`):
 
-`CHARGING`
+* Snapshot JK-BMS dari ESP32 (`d.jk`) ditampilkan real-time di dashboard
+* **OTA firmware update** modul langsung dari aplikasi (`/update`)
+* **RTC time sync** otomatis ke modul (`/settime`)
+* Endpoint `/jk_mac` untuk alur ganti MAC BMS
+
+Contoh arsitektur:
+
+```
+Motor / Controller
+        │
+        │ CAN Bus
+        ▼
+      ESP32 ──── JK-BMS (BLE)
+        │
+        │ BLE langsung / WiFi hotspot
+        ▼
+   Android / Tablet
+        │
+        ▼
+  FOX R Dashboard
+```
+
+Dashboard HTML/WebView berfungsi sebagai antarmuka pengguna, sedangkan ESP32
+menangani komunikasi dengan kendaraan.
+
+---
+
+# ⚡ Power Monitoring
+
+Menampilkan penggunaan daya kendaraan secara real-time:
+
+* **Power OUT** — daya yang digunakan motor/controller ketika kendaraan berjalan
+* **Power IN** — daya yang masuk ke baterai ketika charging / regen
+
+Status:
+
+| Kondisi | Status |
+|---|---|
+| Tidak ada konsumsi/pengisian signifikan | `STANDBY` |
+| Kendaraan menggunakan energi | `POWER` |
+| Arus masuk ke baterai | `CHARGING` |
 
 ---
 
 # 📊 RPM Display
 
-RPM menggunakan skala hingga:
+RPM menggunakan skala **0 – 1400 RPM** dengan indikator visual bertahap
+(tick bar + animasi flash saat redline):
 
-0 - 1400 RPM
-
-
-RPM ditampilkan menggunakan indikator visual pada dashboard.
-
-Contoh:
-
+```
 0     200     400     600     800     1000    1200    1400
 |------|-------|-------|-------|--------|--------|--------|
-
-
-Nilai RPM dapat diperbarui berdasarkan data motor/controller.
+```
 
 ---
 
 # 🌡️ Temperature Display
 
-Informasi temperatur ditampilkan secara terpisah agar mudah dibaca.
+Informasi temperatur ditampilkan terpisah agar mudah dibaca, dengan ukuran lebih
+kecil dibanding speed/RPM sehingga hierarki informasi tetap jelas:
 
-Contoh informasi:
-
-MOTOR
-45°C
-
-CONTROLLER
-38°C
-
-BATTERY
-32°C
-
-
-Nilai temperatur dibuat lebih kecil dibandingkan informasi utama seperti speed dan RPM sehingga hierarki informasi tetap jelas.
+```
+MOTOR        45°C
+CONTROLLER   38°C
+BATTERY      32°C
+```
 
 ---
 
-# 📱 Responsive Design
+# 🗺️ Navigation & Map (Page 3)
 
-Dashboard dirancang untuk berbagai ukuran layar:
-
-* Smartphone
-* Tablet
-
-Layout menggunakan responsive HTML/CSS sehingga dapat menyesuaikan ukuran layar.
+* Halaman peta **OpenStreetMap** dengan posisi real-time dari GPS
+* Perencanaan rute dengan **OSRM** — dapat memilih **multi-rute** sebelum
+  navigasi (banner pra-rute)
+* Chip kecepatan peta: dari modul saat terhubung, dari GPS HP saat mode tamu
 
 ---
 
-# 🖥️ Supported Display
+# 🧭 Modes & Settings
 
-Contoh perangkat yang dapat digunakan:
-
-* Android Smartphone
-* Android Tablet
-
-Untuk penggunaan pada kendaraan, disarankan menggunakan layar landscape.
-
----
-
-# 📄 Dashboard Pages
-
-## Page 1 — Main Dashboard
-
-Halaman utama berisi informasi kendaraan seperti:
-
-* Speed
-* RPM
-* SOC
-* Battery
-* Power
-* Temperature
-* Driving mode
-* Brake
-* Trip
-* Odometer
+* **Mode orientasi** — layout khusus portrait / landscape (disarankan landscape
+  saat dipasang di kendaraan)
+* Menu Settings untuk kalibrasi, tampilan, MAC JK-BMS, time sync, dan OTA
+* Widget melayang (floating) untuk informasi charging
+* Theme / warna dashboard responsif
 
 ---
 
-## Page 2 — Battery / Cell Information
+# 📱 Responsive Design & Supported Display
 
-Halaman informasi baterai digunakan untuk melihat kondisi setiap cell.
+Layout HTML/CSS responsif untuk:
 
-Informasi yang dapat ditampilkan:
+* Smartphone Android
+* Tablet Android
 
-CELL 01
-CELL 02
-CELL 03
-...
-CELL 23
-
-
-Beserta informasi:
-
-* Cell voltage
-* Minimum voltage
-* Maximum voltage
-* Average voltage
-* Cell difference
-* Battery temperature
-* SOH
-* Cycle
-
-Dashboard dapat disesuaikan untuk battery pack dengan jumlah cell yang berbeda.
+Untuk penggunaan pada kendaraan, disarankan menggunakan layar **landscape**.
 
 ---
 
+# 🔄 Alur Data
 
-# 📡 Vehicle Data Integration
+Data kendaraan (Speed, RPM, Voltage, Current, Power, SOC, Temperature, Cell
+Voltage, Trip, Odometer) dapat diperbarui dari sumber:
 
-Dashboard dapat digunakan sebagai frontend untuk sistem komunikasi kendaraan.
+```
+ESP32 ──┬── CAN Bus (Votol/controller)
+        ├── BLE (JK-BMS)
+        └── WiFi ──► Dashboard (HTTP/WebSocket)
 
-Contoh sumber data:
-ESP32
-   │
-   ├── CAN Bus
-   │
-   ├── BLE
-   │
-   └── WiFi
-          │
-          ▼
-     Web Dashboard
-
-Data kendaraan dapat digunakan untuk memperbarui:
-
-Speed
-RPM
-Voltage
-Current
-Power
-SOC
-Temperature
-Cell Voltage
-Trip
-Odometer
+HP Android ── BLE ──► Modul Votol / JK-BMS (langsung)
+```
 
 ---
 
-# 🔌 ESP32 Integration
+# 🛠️ Build (Android APK)
 
-Project dapat dikembangkan untuk digunakan bersama ESP32 sebagai gateway data.
+```bash
+gradlew assembleDebug
+```
 
-Contoh arsitektur:
-
-Motor / Controller
-        │
-        │ CAN Bus
-        ▼
-      ESP32
-        │
-        │ BLE / WiFi
-        ▼
-   Android / Tablet
-        │
-        ▼
-   FOX R Dashboard
-
-Dengan arsitektur tersebut, dashboard HTML berfungsi sebagai antarmuka pengguna sedangkan ESP32 menangani komunikasi dengan kendaraan.
+* Project Android Studio (Gradle) — modul `app/`
+* UI sepenuhnya di `app/src/main/assets/index.html` (WebView + JS bridge
+  `window.FoxR`)
+* Native bridge: `app/src/main/java/id/fox/drive/MainActivity.java`
+  (BLE client Votol & JK-BMS, WiFi/HTTP ke ESP32, GPS, OTA)
 
 ---
 
 # 📷 Preview
+
 ![FOX R Dashboard](dashboard-main.png)
 ![FOX R Cell Info](dashboard-cell.png)
 
@@ -266,29 +238,21 @@ Dengan arsitektur tersebut, dashboard HTML berfungsi sebagai antarmuka pengguna 
 
 # ⚠️ Disclaimer
 
-Project ini merupakan project dashboard/interface dan **bukan perangkat keselamatan kendaraan**.
+Project ini merupakan project dashboard/interface dan **bukan perangkat
+keselamatan kendaraan**.
 
-Pastikan data dari CAN Bus, BMS, controller, sensor, dan perangkat lain telah diverifikasi sebelum digunakan untuk kebutuhan berkendara.
+Pastikan data dari CAN Bus, BMS, controller, sensor, dan perangkat lain telah
+diverifikasi sebelum digunakan untuk kebutuhan berkendara.
 
-Jangan menggunakan informasi dashboard sebagai satu-satunya sumber untuk menentukan kondisi keselamatan baterai, motor, controller, atau kendaraan.
+Jangan menggunakan informasi dashboard sebagai satu-satunya sumber untuk
+menentukan kondisi keselamatan baterai, motor, controller, atau kendaraan.
 
 ---
 
 # 👨‍💻 Project
 
-**FOX R EV Dashboard**
+**FOX R EV Dashboard** — dashboard monitoring dan visualisasi data kendaraan
+listrik dengan fokus pada:
 
-Dashboard untuk monitoring dan visualisasi data kendaraan listrik dengan fokus pada:
-
-Speed
-RPM
-Battery
-Power
-Temperature
-Trip
-Odometer
-Cell Information
-Dashboard UI
-
-
----
+Speed • RPM • Battery • Power • Temperature • Trip • Odometer •
+Cell Information • JK-BMS Dual Pack • Navigation • Dashboard UI
